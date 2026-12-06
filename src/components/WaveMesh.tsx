@@ -5,6 +5,7 @@ import type { WaveConfig } from '../config/waveConfig';
 import { surveyedHeight, fbm } from '../utils/terrain';
 import { SET_WRAP, GRAVITY, sampleSwell, swellClockStart, swellHeight, swellSurface, type SwellSample, type SwellShape } from '../utils/waveField';
 import { Surfers } from './Surfers';
+import { Soundscape } from './Soundscape';
 import { surfability } from '../utils/surf';
 import { useWaveField } from './useWaveField';
 import { FarOcean } from './FarOcean';
@@ -199,6 +200,7 @@ export function WaveMesh({ config, daylight }: WaveMeshProps) {
       {config.surfers && surf.surfable && (
         <Surfers config={config} style={surf.style} field={field} timeRef={timeRef} swellClock={swellClock} />
       )}
+      {config.sound && <Soundscape config={config} daylight={daylight} field={field} swellClock={swellClock} />}
     </>
   );
 }

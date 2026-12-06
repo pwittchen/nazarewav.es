@@ -26,6 +26,7 @@
 - **Wireframe/Solid Display** - Toggle between grid mesh and solid surface rendering
 - **Natural Wave Movement** - Waves propagate naturally toward the viewer
 - **Real-time Controls** - Adjust all parameters with instant visual feedback
+- **Sound** - Optional procedural soundscape (off by default, Display → Sound): waves crash where and when they break, panned, muffled and delayed by their distance from the camera, with the whitewater roar, the open sea, gusting wind, gulls by day and crickets on calm summer nights
 - **Presets** - Quick presets for Calm, Moderate, Big, and Extreme wave conditions
 - **Dark Theme UI** - Clean, minimalistic interface inspired by shadcn/ui
 

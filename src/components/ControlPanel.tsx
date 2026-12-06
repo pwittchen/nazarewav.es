@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { WaveConfig } from '../config/waveConfig';
 import { configLimits, wavePresets, presetViews, type CameraView } from '../config/waveConfig';
 import { surfability } from '../utils/surf';
+import { unlockAudio } from '../utils/soundscape';
 import { dayPhaseLabels, nazareLocalHour, weatherLabel, type SkyState } from '../utils/sky';
 
 interface ControlPanelProps {
@@ -178,6 +179,8 @@ export function ControlPanel({ config, sky, onChange, onViewChange, isOpen: cont
       showCoast: config.showCoast,
       droneFlight: config.droneFlight,
       surfers: config.surfers,
+      sound: config.sound,
+      soundVolume: config.soundVolume,
       timeOfDay: config.timeOfDay,
       cloudCover: config.cloudCover,
       liveSky: config.liveSky,
@@ -459,6 +462,25 @@ export function ControlPanel({ config, sky, onChange, onViewChange, isOpen: cont
               />
               {(config.surfers || !surf.surfable) && (
                 <span className="info-text">{surf.surfable ? surf.reason : `Not surfable: ${surf.reason}`}</span>
+              )}
+              <Toggle
+                label="Sound"
+                checked={config.sound}
+                title="Surf, wind and gulls, following the waves, weather and time of day"
+                onChange={(v) => {
+                  // Inside the click, so that browsers let the audio start
+                  if (v) unlockAudio();
+                  updateConfig('sound', v);
+                }}
+              />
+              {config.sound && (
+                <Slider
+                  label="Volume"
+                  value={config.soundVolume}
+                  {...configLimits.soundVolume}
+                  format={(v) => `${Math.round(v * 100)}%`}
+                  onChange={(v) => updateConfig('soundVolume', v)}
+                />
               )}
               <Toggle
                 label="Wireframe Grid"

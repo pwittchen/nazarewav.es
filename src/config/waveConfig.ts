@@ -49,6 +49,10 @@ export interface WaveConfig {
   droneFlight: boolean;      // Cinematic drone flight orbiting the bay instead of manual orbit controls (default: false)
   surfers: boolean;          // Surfers riding the waves, shown only while conditions are surfable (see utils/surf.ts)
 
+  // Sound
+  sound: boolean;            // Procedural soundscape of surf, wind and wildlife (default: false, see utils/soundscape.ts)
+  soundVolume: number;       // Master volume (0-1)
+
   // Animation
   timeScale: number;         // Overall animation speed multiplier
 }
@@ -89,6 +93,10 @@ export const defaultWaveConfig: WaveConfig = {
   showCoast: true,           // Coastline visible by default
   droneFlight: false,        // Manual camera by default
   surfers: false,            // No surfers by default
+
+  // Sound
+  sound: false,              // Silent until the user turns it on
+  soundVolume: 0.7,
 
   // Animation
   timeScale: 1.0,
@@ -166,4 +174,5 @@ export const configLimits = {
   timeOfDay: { min: 0, max: 24, step: 0.25 },
   cloudCover: { min: 0, max: 1, step: 0.05 },
   timeScale: { min: 0.1, max: 3, step: 0.1 },
+  soundVolume: { min: 0, max: 1, step: 0.05 },
 } as const;
