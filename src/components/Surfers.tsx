@@ -3,11 +3,11 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { WaveConfig } from '../config/waveConfig';
 import {
-  BREAKER_RATIO, CROSSING_BREAKER, GRAVITY, sampleSwell, setEnvelope, swellHeight, swellSurface,
+  BREAKER_RATIO, CROSSING_BREAKER, GRAVITY, sampleSwell, spreadSwell, setEnvelope, swellHeight, swellSurface,
   type SwellSample, type SwellShape, type WaveField,
 } from '../utils/waveField';
 import { surveyedHeight, createRandom } from '../utils/terrain';
-import { chopTrains } from '../utils/waterShader';
+import { chopTrains, sampleRoller, ROLLER_SPEED } from '../utils/waterShader';
 import type { SurfStyle } from '../utils/surf';
 
 /**
@@ -22,6 +22,7 @@ import type { SurfStyle } from '../utils/surf';
 interface SurfersProps {
   config: WaveConfig;
   style: SurfStyle;
+  detail: THREE.DataTexture;
   field: WaveField;
   timeRef: MutableRefObject<number>;
   swellClock: MutableRefObject<number>;
@@ -174,7 +175,7 @@ interface SurferRefs {
   ski: THREE.Group | null;
 }
 
-export function Surfers({ config, style, field, timeRef, swellClock }: SurfersProps) {
+export function Surfers({ config, detail, style, field, timeRef, swellClock }: SurfersProps) {
   const tow = style === 'tow';
   const lineupX = tow ? TOW_LINEUP : PADDLE_LINEUP;
 
@@ -187,6 +188,7 @@ export function Surfers({ config, style, field, timeRef, swellClock }: SurfersPr
     }));
   }, [tow, lineupX]);
 
+  const spread = useMemo(() => ({ phase: 0, amplitude: 0 }), []);
   const sample = useMemo<SwellSample>(() => ({ gain: 0, shift: 0, crossing: 0, phase: 0 }), []);
   const shape = useMemo<SwellShape>(() => ({ y: 0, breaking: 0, crest: 0 }), []);
 
@@ -239,15 +241,17 @@ export function Surfers({ config, style, field, timeRef, swellClock }: SurfersPr
       const depth = -surveyedHeight(x, z);
       if (depth <= 0) return 0;
       sampleSwell(field, x, z, sample);
-      const theta = sample.phase - wt;
-      swellSurface(theta, swellHeight(config.waveHeight, sample.gain, config.canyonAmplification, theta), depth, sample.crossing, shape);
+      const { phase: theta, amplitude } = spreadSwell(field, x, z, sample.phase - wt, spread);
+      const unlimited = amplitude * swellHeight(config.waveHeight, sample.gain, config.canyonAmplification, theta);
+      const roller = sampleRoller(detail, x - field.dirX * time * ROLLER_SPEED, z - field.dirZ * time * ROLLER_SPEED);
+      swellSurface(theta, unlimited, depth, sample.crossing, shape, roller);
       const shelter = Math.min(1, depth / 10);
       let chop = 0;
       for (const train of trains) chop += train.amp * Math.sin(train.kx * x + train.kz * z - train.omega * time);
       const secondary = (config.secondaryWaveHeight / 2) * Math.sin(secondaryX * x + secondaryZ * z - secondaryOmega * time);
       return shape.y + (secondary + chop * chopAmp) * shelter;
     };
-    const thetaAt = (x: number, z: number) => sampleSwell(field, x, z, sample).phase - wt;
+    const thetaAt = (x: number, z: number) => spreadSwell(field, x, z, sampleSwell(field, x, z, sample).phase - wt, spread).phase;
 
     // Sits an object on the water at (x, z), nose along (hx, hz), tilted with the surface
     const place = (obj: THREE.Object3D, x: number, z: number, hx: number, hz: number, lift: number) => {
@@ -309,11 +313,9 @@ export function Surfers({ config, style, field, timeRef, swellClock }: SurfersPr
           turn(s, -Math.sin(back), Math.cos(back), 3);
         } else {
           // Sitting up, facing the sea
-          sampleSwell(field, s.x + 2, s.z, sample);
-          const px = sample.phase;
-          sampleSwell(field, s.x, s.z + 2, sample);
-          const pz = sample.phase;
-          const p0 = sampleSwell(field, s.x, s.z, sample).phase;
+          const px = thetaAt(s.x + 2, s.z);
+          const pz = thetaAt(s.x, s.z + 2);
+          const p0 = thetaAt(s.x, s.z);
           turn(s, -(px - p0), -(pz - p0), 2);
           if (Math.hypot(s.x - line.x, s.z - line.z) > 6) {
             s.stage = 'returning';
@@ -335,10 +337,9 @@ export function Surfers({ config, style, field, timeRef, swellClock }: SurfersPr
         }
       } else if (s.stage === 'riding') {
         // Hold the place on the face: ride with the wave, corrected towards FACE, and trim along the crest
-        const p0 = sampleSwell(field, s.x, s.z, sample).phase;
-        const theta = p0 - wt;
-        const gx = (sampleSwell(field, s.x + 2, s.z, sample).phase - sampleSwell(field, s.x - 2, s.z, sample).phase) / 4;
-        const gz = (sampleSwell(field, s.x, s.z + 2, sample).phase - sampleSwell(field, s.x, s.z - 2, sample).phase) / 4;
+        const theta = thetaAt(s.x, s.z);
+        const gx = (thetaAt(s.x + 2, s.z) - thetaAt(s.x - 2, s.z)) / 4;
+        const gz = (thetaAt(s.x, s.z + 2) - thetaAt(s.x, s.z - 2)) / 4;
         const g = Math.max(1e-4, Math.hypot(gx, gz));
         const nx = gx / g, nz = gz / g;
         const c = field.omega / g;

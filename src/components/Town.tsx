@@ -211,8 +211,8 @@ export function Town({ night }: TownProps) {
 
   return (
     <group>
-      {houses.meshes.map((mesh) => <primitive key={mesh.uuid} object={mesh} />)}
-      {beach.map((mesh) => <primitive key={mesh.uuid} object={mesh} />)}
+      {houses.meshes.map((mesh) => <primitive key={mesh.uuid} object={mesh} castShadow receiveShadow />)}
+      {beach.map((mesh) => <primitive key={mesh.uuid} object={mesh} castShadow receiveShadow />)}
       {night && <primitive object={lights} />}
       {HARBOUR_LIGHTS.map((light) => <HarbourLight key={light.x} {...light} night={night} />)}
     </group>

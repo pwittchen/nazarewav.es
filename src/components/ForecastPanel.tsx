@@ -29,7 +29,7 @@ function degreesToCompass(degrees: number): string {
 }
 
 export function ForecastPanel({ config, onChange, isOpen: controlledIsOpen, onOpenChange }: ForecastPanelProps) {
-  const [internalIsOpen, setInternalIsOpen] = useState(() => window.innerWidth >= 640);
+  const [internalIsOpen, setInternalIsOpen] = useState(false);
 
   const isOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalIsOpen;
   const setIsOpen = (open: boolean) => {

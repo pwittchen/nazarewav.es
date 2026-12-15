@@ -99,11 +99,11 @@ const vec3 PINE_FLOOR = ${glslColor('#5a5032')};
 const vec3 FARM_A = ${glslColor('#8a8a4e')};
 const vec3 FARM_B = ${glslColor('#a29257')};
 const vec3 FARM_C = ${glslColor('#6f7d3d')};
-const vec3 SANDSTONE = ${glslColor('#bb8656')};
-const vec3 SANDSTONE_LIGHT = ${glslColor('#d4a676')};
-const vec3 SANDSTONE_DARK = ${glslColor('#8b5d3b')};
-const vec3 ROCK = ${glslColor('#7c7366')};
-const vec3 ROCK_DARK = ${glslColor('#4a443c')};
+const vec3 SANDSTONE = ${glslColor('#998365')};
+const vec3 SANDSTONE_LIGHT = ${glslColor('#d8bc92')};
+const vec3 SANDSTONE_DARK = ${glslColor('#654531')};
+const vec3 ROCK = ${glslColor('#6e6051')};
+const vec3 ROCK_DARK = ${glslColor('#332d29')};
 const vec3 PAVING = ${glslColor('#b9ad94')};
 const vec3 CALCADA = ${glslColor('#c4bdad')};
 const vec3 ASPHALT = ${glslColor('#55534f')};
@@ -191,7 +191,8 @@ vec3 terrainShade(out float bump, out float rough) {
   float bushes = 0.25 + 0.35 * n1; // Denser in some places than others
   float clumps = tNoise2(xz * 0.17 + 2.9) * 1.4 + 0.35 * n3;
   float bush = mix(bushes * 0.6, smoothstep(0.5 - bushes, 1.1 - bushes, clumps), mid);
-  col = mix(col, BUSH, bush * 0.45);
+  col = mix(col, BUSH, bush * 0.67);
+  col *= 0.8 + mid * (0.25 * n2 + 0.24 * n3 + 0.21 * n4);
   bump += bush * 0.5;
 
   // Pine wood: crowns with darker gaps between them
@@ -239,32 +240,39 @@ vec3 terrainShade(out float bump, out float rough) {
   float largo = max(max(uLargo.x - xz.x, xz.x - uLargo.y), max(uLargo.z - xz.y, xz.y - uLargo.w));
   vec2 cobble = fract(xz * 2.2) - 0.5;
   float joints = smoothstep(0.38, 0.5, max(abs(cobble.x), abs(cobble.y))) * near;
-  float paved = smoothstep(2.0, -1.0, largo);
+  float paved = 1.0 - smoothstep(-1.0, 2.0, largo);
   col = mix(col, CALCADA * (1.0 - 0.12 * joints), paved);
   float fortDist = length(xz - uFort.xy);
-  float courtyard = smoothstep(26.0, 20.0, fortDist) * step(uFort.z - 2.0, y);
+  float courtyard = (1.0 - smoothstep(20.0, 26.0, fortDist)) * step(uFort.z - 2.0, y);
   col = mix(col, PAVING * (1.0 - 0.1 * joints), courtyard);
   bump = mix(bump, -joints * 0.04, max(paved, courtyard));
 
   // Cliff faces: layered ochre sandstone over grey limestone, gullies running down
-  float rockiness = smoothstep(0.14 + 0.07 * n2, 0.34 + 0.07 * n2, slope) * smoothstep(0.5, 1.5, y);
+  float spur = (1.0 - smoothstep(36.0, 56.0, abs(xz.x - uFort.x - (xz.y - uFort.y) * 0.11)))
+    * smoothstep(65.0, 104.0, xz.y) * (1.0 - smoothstep(410.0, 480.0, xz.y));
+  float rockiness = max(smoothstep(0.085 + 0.07 * n2, 0.32 + 0.07 * n2, slope), spur * (1.0 - smoothstep(0.0, 6.0, y)));
   if (rockiness > 0.0) {
-    float layer = y + 4.0 * tFbm(xz * 0.015) + 0.6 * n2;
-    float strata = 0.5 + 0.5 * sin(layer * 0.9) * (0.6 + 0.4 * sin(layer * 0.23 + 1.0));
-    strata = mix(strata, 0.5 + 0.5 * tNoise(vec2(layer * 0.7, 3.0)), 0.4);
-    float fine = (0.5 + 0.5 * sin(layer * 4.3 + 1.5 * n3)) * near;
-    // Noise over x/z only is constant up a vertical face: erosion streaks
-    float gully = tFbm(xz * 0.22 + 91.0);
-    vec3 rock = mix(SANDSTONE, SANDSTONE_DARK, strata * 0.55);
-    rock = mix(rock, SANDSTONE_LIGHT, smoothstep(0.55, 0.95, fine) * 0.35);
-    rock *= 0.82 + 0.3 * (0.5 + 0.5 * gully);
-    rock = mix(rock, ROCK, smoothstep(30.0, 8.0, y + 5.0 * n2));
-    rock = mix(rock, ROCK_DARK, smoothstep(5.0, -1.0, y + n3));
+    // Beds dip inland. Sample in vertical planes as well as XZ so a steep
+    // wall has stone detail along its full height, including the wet base.
+    float layer = y - 0.055 * xz.y + 2.4 * n1 + n2;
+    vec2 face = vec2(dot(xz, vec2(0.62, 0.78)), layer);
+    float grains = tFbm(face * vec2(0.61, 1.8) + n3 * 0.16);
+    float strata = tFbm(face * vec2(0.038, 0.38) + grains * 0.2);
+    float fine = tNoise2(face * vec2(1.5, 3.2)) * near;
+    float gully = tFbm(xz * 0.24 + 91.0 + layer * 0.021);
+    float cracks = 1.0 - smoothstep(0.01, 0.105, abs(strata + 0.17 * grains + 0.12 * gully));
+    float joints = 1.0 - smoothstep(0.0, 0.12, abs(gully + 0.25 * grains));
+    float cavity = max(0.83 * cracks, 0.66 * joints) * mid;
+    vec3 rock = mix(SANDSTONE_DARK, SANDSTONE_LIGHT, smoothstep(-0.45, 0.51, strata + 0.29 * n2));
+    rock = mix(rock, SANDSTONE, 0.31);
+    rock = mix(rock, ROCK, 1.0 - smoothstep(3.0, 24.0, y + 8.0 * n2));
+    rock = mix(rock, ROCK_DARK, 1.0 - smoothstep(0.6, 6.5, y + n3));
+    rock *= max(0.18, 0.93 + 0.51 * grains + 0.38 * gully + 0.35 * fine - 0.58 * cavity);
     // Plants holding on to ledges and the gentler parts of the face
     float ledge = smoothstep(0.15, 0.55, n2 + 0.6 * n3 * mid) * (1.0 - smoothstep(0.22, 0.5, slope)) * smoothstep(4.0, 12.0, y);
     float exposed = rockiness * (1.0 - 0.8 * ledge);
     col = mix(col, rock, exposed);
-    bump = mix(bump, strata * 0.9 + fine * 0.3 + gully * 0.8, exposed);
+    bump = mix(bump, strata * 0.74 + grains * 0.42 + fine * 0.1 + gully * 0.64 - 0.32 * cavity, exposed);
     rough = mix(rough, 0.9, exposed);
   }
 
@@ -284,6 +292,7 @@ vec3 terrainShade(out float bump, out float rough) {
 export function createTerrainMaterial() {
   const masks = createMaskTextures();
   const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
+  material.shadowSide = THREE.DoubleSide;
   const uniforms = {
     uCover: { value: masks.cover },
     uFeature: { value: masks.feature },

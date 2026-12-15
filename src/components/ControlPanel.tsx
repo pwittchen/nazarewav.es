@@ -142,7 +142,7 @@ function EmbedSnippet() {
 type SectionKey = 'waves' | 'wind' | 'canyon' | 'sky' | 'visual' | 'embed';
 
 export function ControlPanel({ config, sky, onChange, onViewChange, isOpen: controlledIsOpen, onOpenChange }: ControlPanelProps) {
-  const [internalIsOpen, setInternalIsOpen] = useState(() => window.innerWidth >= 640);
+  const [internalIsOpen, setInternalIsOpen] = useState(false);
 
   const isOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalIsOpen;
   const setIsOpen = (open: boolean) => {

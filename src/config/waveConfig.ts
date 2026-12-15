@@ -109,8 +109,8 @@ export const defaultWaveConfig: WaveConfig = {
  * crowds on the headland see.
  */
 export const cameraViews = {
-  shore: { position: [720, 95, -520], target: [-200, 20, 180] },
-  peak: { position: [-860, 110, 230], target: [-60, 0, -360] },
+  shore: { position: [240, 40, -85], target: [-80, 2, 10] },
+  peak: { position: [-530, 53, -88], target: [-110, 0, -315] },
 } as const satisfies Record<string, { position: readonly number[]; target: readonly number[] }>;
 export type CameraView = keyof typeof cameraViews;
 

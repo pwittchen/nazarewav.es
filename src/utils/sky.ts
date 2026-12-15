@@ -9,6 +9,10 @@ import * as THREE from 'three';
  * towards an overcast grey by cloud cover.
  */
 
+// The night scene uses a fixed moon over the bay. Its disc, halo and light
+// must share a direction so the glitter path meets the moon on the sky dome.
+export const MOON_DIRECTION = new THREE.Vector3(-1, 0.086, 0.056).normalize();
+
 const NAZARE_LAT = 39.6017;
 const NAZARE_LON = -9.0714;
 const NAZARE_TIME_ZONE = 'Europe/Lisbon';
@@ -99,8 +103,8 @@ interface SkyKey {
 }
 
 const SKY_KEYS: SkyKey[] = [
-  { elevation: -18, zenith: '#02040a', horizonDawn: '#070b17', horizonDusk: '#070b17', sun: '#000000' },
-  { elevation: -10, zenith: '#060c1e', horizonDawn: '#1a2240', horizonDusk: '#1d1d3a', sun: '#000000' },
+  { elevation: -18, zenith: '#091329', horizonDawn: '#344769', horizonDusk: '#344769', sun: '#000000' },
+  { elevation: -10, zenith: '#101f3c', horizonDawn: '#46526b', horizonDusk: '#474760', sun: '#000000' },
   { elevation: -4,  zenith: '#13254a', horizonDawn: '#6d5a7e', horizonDusk: '#7a4f66', sun: '#ff5a2a' },
   { elevation: 0,   zenith: '#2a4a7c', horizonDawn: '#f2a07e', horizonDusk: '#f2834a', sun: '#ff7a33' },
   { elevation: 6,   zenith: '#3a68a4', horizonDawn: '#f4c79e', horizonDusk: '#f6b57a', sun: '#ffb46a' },
@@ -164,7 +168,7 @@ export function computeSky(localHour: number, cloudCover: number, date: Date = n
   const overcast = Math.pow(cloudCover, 1.3);
 
   // Overcast sky: flat grey, brightness following the available daylight
-  const greyLevel = 0.03 + 0.55 * daylight;
+  const greyLevel = 0.16 + 0.53 * daylight;
   const overcastSky = new THREE.Color().setRGB(greyLevel, greyLevel * 1.03, greyLevel * 1.08, THREE.SRGBColorSpace);
 
   const zenithColor = clear.zenith.clone().lerp(overcastSky.clone().multiplyScalar(0.9), overcast * 0.85);
@@ -172,18 +176,19 @@ export function computeSky(localHour: number, cloudCover: number, date: Date = n
 
   const sunColor = clear.sun.clone().lerp(new THREE.Color('#e8ecf0'), overcast * 0.6);
   const sunIntensity = sunUp * (0.6 + 1.6 * THREE.MathUtils.smoothstep(elevation, 0, 30)) * (1 - 0.75 * overcast);
-  const moonIntensity = (1 - THREE.MathUtils.smoothstep(elevation, -10, -2)) * 0.35 * (1 - 0.7 * overcast);
+  const moonIntensity = (1 - THREE.MathUtils.smoothstep(elevation, -10, -2)) * 0.52 * (1 - 0.85 * overcast);
 
-  const skyLightColor = zenithColor.clone().lerp(horizonColor, 0.5);
+  const skyLightColor = zenithColor.clone().lerp(horizonColor, 0.5)
+    .lerp(new THREE.Color('#728eb3'), 0.33 * (1 - daylight));
   const groundLightColor = new THREE.Color('#0b2433').lerp(horizonColor, 0.15);
   // Clouds scatter sunlight, so overcast skies light the scene more evenly
-  const skyLightIntensity = 0.12 + 0.85 * daylight + 0.25 * overcast * daylight;
+  const skyLightIntensity = 0.86 - 0.05 * daylight + 0.57 * overcast;
 
   const cloudLitColor = new THREE.Color('#ffffff')
     .lerp(clear.sun, 0.45 * (1 - THREE.MathUtils.smoothstep(elevation, 4, 20)) * sunUp)
-    .multiplyScalar(0.06 + 0.94 * daylight)
+    .multiplyScalar(0.055 + 0.95 * daylight)
     .lerp(overcastSky.clone().multiplyScalar(1.1), overcast * 0.5);
-  const cloudShadeColor = zenithColor.clone().lerp(overcastSky, 0.6).multiplyScalar(0.55 + 0.25 * daylight);
+  const cloudShadeColor = zenithColor.clone().lerp(overcastSky, 0.62).multiplyScalar(0.52 + 0.34 * daylight);
 
   return {
     phase: dayPhase(elevation, rising),
@@ -204,19 +209,18 @@ export function computeSky(localHour: number, cloudCover: number, date: Date = n
     cloudLitColor,
     cloudShadeColor,
     starVisibility: (1 - THREE.MathUtils.smoothstep(elevation, -14, -6)),
-    environmentIntensity: 0.15 + 0.85 * daylight,
+    environmentIntensity: 0.83 + 0.14 * daylight,
   };
 }
 
 /**
  * Water body colors (albedo, sRGB). Atlantic water off Nazaré is a deep blue-green;
  * it turns teal over the sandy shallows and glows green through thin wave crests.
- * WaveMesh and the FarOcean shader both blend these the same way (see waterAlbedo).
  */
 export const waterPalette = {
-  deep: new THREE.Color('#0a3346'),
-  shallow: new THREE.Color('#1f6f6a'),
-  crest: new THREE.Color('#2d8a7e'),
+  deep: new THREE.Color('#08283a'),
+  shallow: new THREE.Color('#226660'),
+  crest: new THREE.Color('#368a77'),
   murky: new THREE.Color('#40574a'),
 };
 
@@ -226,21 +230,4 @@ export const waterPalette = {
  */
 export function wireframeColor(color: string, daylight: number): string {
   return '#' + new THREE.Color(color).multiplyScalar(1 - 0.85 * daylight).getHexString();
-}
-
-// Low roughness so the sky and sun glint off the surface (Fresnel does the rest)
-export const WATER_ROUGHNESS = 0.12;
-
-// 1 over the sandy shallows, 0 in deep water (depth in meters, negative = land)
-export function waterShallowness(depth: number): number {
-  return 1 - THREE.MathUtils.smoothstep(depth, 2, 25);
-}
-
-// Shared blend: `shallow` 0 (deep) - 1 (shallows), `crest` 0 (trough) - 1 (crest top)
-export function waterAlbedo(target: THREE.Color, shallow: number, crest: number, clarity: number): THREE.Color {
-  target.copy(waterPalette.deep)
-    .lerp(waterPalette.shallow, shallow * 0.85)
-    .lerp(waterPalette.crest, crest * 0.6)
-    .lerp(waterPalette.murky, (1 - clarity) * 0.45);
-  return target;
 }

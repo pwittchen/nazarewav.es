@@ -200,13 +200,17 @@ export function terrainHeight(x: number, z: number) {
 
   // Rock ridge out to the fort, flattened into the courtyard at its end
   const { dist, u } = segmentDistance(x, z, FORT_POSITION.x, FORT_POSITION.z, FORT_RIDGE_END.x, FORT_RIDGE_END.z);
-  if (dist < 80) {
-    const rough = 6 * fbm(x * 0.03, z * 0.03, 3);
-    const width = lerp(34, 60, u) + rough;
+  if (dist < 108) {
+    const rough = 12 * fbm(x * 0.045, z * 0.045, 4) + 3 * fbm(x * 0.22, z * 0.22, 3);
+    const width = lerp(29, 55, u) + rough;
     const top = lerp(FORT_GROUND, FORT_RIDGE_END.height, smoothstep(0.06, 1, u));
-    const rock = top * smoothstep(width + 26, width - 4, dist);
-    const crag = rock + 7 * smoothstep(0.2, 0.8, rock / top) * (1 - rock / top) * fbm(x * 0.09, z * 0.09, 3);
-    h = Math.max(h, crag);
+    // Exposed beds form a narrow, fractured spur. Run its toe below sea
+    // level so the unmodelled part of the DEM cannot turn into a flat apron.
+    const wall = smoothstep(width + 17, width - 3, dist);
+    const shelf = smoothstep(width + 33, width + 8, dist);
+    const rock = -6 + 9 * shelf + (top - 3) * wall;
+    const ledges = fbm(x * 0.12, z * 0.12, 3) * (4 + 8 * wall);
+    if (shelf > 0) h = Math.max(h, rock + ledges * shelf * (1 - wall));
     const fortDist = Math.hypot(x - FORT_POSITION.x, z - FORT_POSITION.z);
     h = lerp(h, FORT_GROUND, smoothstep(34, 22, fortDist));
   }

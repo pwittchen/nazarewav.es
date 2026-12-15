@@ -490,7 +490,7 @@ export interface SwellSample extends CrossedSwell {
   phase: number; // Absolute phase of the combined wave: theta = phase - omega t
 }
 
-/** The solved swell at a point (bilinear, clamped to the grid): what WaveMesh samples per vertex */
+/** The solved swell at a point (bilinear, clamped to the grid): sampled by the surfers and the sound probes */
 export function sampleSwell(field: WaveField, x: number, z: number, out: SwellSample) {
   const { grid, k0, dirX, dirZ } = field;
   const fx = Math.min(grid.nx - 1.001, Math.max(0, (x - grid.minX) / grid.cell));
@@ -580,9 +580,36 @@ export function swellClockStart(field: WaveField) {
   return ((phase % SET_WRAP) + SET_WRAP) % SET_WRAP;
 }
 
+/**
+ * A narrow spread of directions and frequencies around the solved carrier.
+ * Offsets in cycles per set sequence make the interference continuous at SET_WRAP.
+ * Normalize by the RMS amplitude so the sidebands redistribute swell energy.
+ * The renderer builds its GLSL from the same coefficients.
+ */
+export const SIDE_BANDS = [
+  { slope: 0.41, cycles: 13, weight: 0.26 },
+  { slope: -0.83, cycles: 21, weight: 0.19 },
+  { slope: 1.64, cycles: -27, weight: 0.105 },
+  { slope: -3.2, cycles: 37, weight: 0.052 },
+];
+export const BAND_SCALE = 1 / Math.sqrt(1 + SIDE_BANDS.reduce((sum, b) => sum + b.weight ** 2, 0));
+
+export function spreadSwell(field: WaveField, x: number, z: number, theta: number, out: { phase: number; amplitude: number }) {
+  const across = (x * field.dirZ - z * field.dirX) * Math.min(field.k0, 0.035);
+  let re = 1, im = 0;
+  for (const band of SIDE_BANDS) {
+    const angle = across * band.slope + theta * band.cycles / (SET_CYCLE * SET_LENGTH);
+    re += band.weight * Math.cos(angle);
+    im += band.weight * Math.sin(angle);
+  }
+  out.phase = theta + Math.atan2(im, re);
+  out.amplitude = BAND_SCALE * Math.sqrt(re * re + im * im);
+  return out;
+}
+
 /** Offshore-to-local swell, written once here and mirrored in the FarOcean shader */
 export function swellHeight(height: number, gain: number, focus: number, theta: number) {
-  return height * (1 + (gain - 1) * focus) * setEnvelope(theta);
+  return height * Math.max(0, 1 + (gain - 1) * focus) * setEnvelope(theta);
 }
 
 export interface SwellShape {
@@ -596,14 +623,15 @@ export interface SwellShape {
  * depth limit, and the height then stays capped at the breaker ratio (higher where
  * the reflected swell crosses the incident one, `crossing` of crossedSwell()).
  */
-export function swellSurface(theta: number, unlimited: number, depth: number, crossing: number, out: SwellShape) {
+export function swellSurface(theta: number, unlimited: number, depth: number, crossing: number, out: SwellShape, roller = 0) {
   const limit = BREAKER_RATIO * (1 + CROSSING_BREAKER * crossing) * Math.max(depth, 0);
   const ratio = limit > 0 ? unlimited / limit : 8;
   const height = unlimited / Math.pow(1 + ratio * ratio * ratio * ratio, 0.25);
   const t = Math.min(1, Math.max(0, (ratio - 0.45) / 0.55));
   const shoal = t * t * (3 - 2 * t);
-  const crest = Math.pow(0.5 + 0.5 * Math.sin(theta - shoal * Math.cos(theta)), 1 + 4.5 * shoal);
-  out.y = (height / 2) * (2 * crest - 1 + 0.45 * shoal);
+  const crest = Math.pow(0.5 + 0.5 * Math.sin(theta - shoal * Math.cos(theta) + 0.56 * shoal * (1 - Math.sin(theta))), 1 + 4.5 * shoal);
+  const lip = roller * Math.min(3.2, 0.37 * height) * crest * shoal;
+  out.y = (height / 2) * (2 * crest - 1 + 0.45 * shoal) + lip;
   out.crest = crest;
   out.breaking = Math.min(1, Math.max(0, (ratio - 0.85) / 0.45));
   return out;

@@ -6,6 +6,7 @@ import {
   BREAKER_RATIO,
   CROSSING_BREAKER,
   sampleSwell,
+  spreadSwell,
   swellHeight,
   swellSurface,
   type SwellSample,
@@ -91,6 +92,7 @@ export function Soundscape({ config, daylight, field, swellClock }: SoundscapePr
   const probes = useMemo(() => buildProbes(field), [field]);
   const lastFire = useMemo(() => new Float64Array(probes.lanes.length), [probes]);
   const scratch = useMemo(() => ({
+    spread: { phase: 0, amplitude: 0 },
     shape: { y: 0, breaking: 0, crest: 0 } as SwellShape,
     toSource: new THREE.Vector3(),
     inverse: new THREE.Quaternion(),
@@ -167,8 +169,8 @@ export function Soundscape({ config, daylight, field, swellClock }: SoundscapePr
         let crashAt = -1;
         for (let p = lane.start; p < lane.end; p++) {
           const depth = probes.depth[p];
-          const theta = probes.phase[p] - wt;
-          const unlimited = swellHeight(config.waveHeight, probes.gain[p], config.canyonAmplification, theta);
+          const { phase: theta, amplitude } = spreadSwell(field, probes.x[p], probes.z[p], probes.phase[p] - wt, scratch.spread);
+          const unlimited = amplitude * swellHeight(config.waveHeight, probes.gain[p], config.canyonAmplification, theta);
           swellSurface(theta, unlimited, depth, probes.crossing[p], shape);
           const limit = BREAKER_RATIO * (1 + CROSSING_BREAKER * probes.crossing[p]) * depth;
           const height = Math.min(unlimited, limit);

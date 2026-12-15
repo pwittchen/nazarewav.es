@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { FORT_POSITION, FORT_GROUND } from '../utils/terrain';
@@ -40,6 +40,31 @@ function createWallGeometry(innerScale: number, height: number) {
   return geo;
 }
 
+// Darker courses of weathered masonry below the light parapet.
+function wallMaterial() {
+  const mat = new THREE.MeshStandardMaterial({ color: '#b7a688', roughness: 0.96 });
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'varying vec3 vStone;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nvStone = position;'
+    );
+    shader.fragmentShader = 'varying vec3 vStone;\n' + shader.fragmentShader.replace(
+      '#include <color_fragment>', `
+        vec2 face = vec2(dot(vStone.xz, vec2(0.72, 0.95)), vStone.y);
+        float row = floor(face.y * 2.7);
+        vec2 block = vec2(face.x * 1.32 + 0.44 * mod(row, 2.0), face.y * 2.7);
+        float tone = fract(sin(dot(floor(block), vec2(32.1, 21.3))) * 4151.33);
+        vec2 gap = abs(fract(block) - 0.5);
+        float joint = smoothstep(0.41, 0.49, max(gap.x, gap.y));
+        float close = 1.0 - smoothstep(0.4, 1.8, length(fwidth(block)));
+        float stains = sin(face.x * 2.7 + 0.2 * face.y) * sin(face.x * 6.1);
+        diffuseColor.rgb *= (0.5 + 0.45 * smoothstep(7.5, 13.0, face.y))
+          * (1.0 + 0.095 * stains + close * (0.44 * (tone - 0.5) - 0.31 * joint));
+      `
+    );
+  };
+  return mat;
+}
+
 const beamVertexShader = `
   varying vec2 vUv;
   varying vec3 vNormal;
@@ -47,7 +72,7 @@ const beamVertexShader = `
   void main() {
     vUv = uv;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    vView = normalize(-mv.xyz);
+    vView = -mv.xyz;
     vNormal = normalize(normalMatrix * normal);
     gl_Position = projectionMatrix * mv;
   }
@@ -63,7 +88,8 @@ const beamFragmentShader = `
     // Brightest at the lantern, fading along the beam and towards its soft edges
     float along = pow(vUv.y, 2.5);
     float edge = pow(abs(dot(normalize(vNormal), normalize(vView))), 1.5);
-    gl_FragColor = vec4(uColor, along * edge * uIntensity);
+    float dither = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
+    gl_FragColor = vec4(uColor, max(0.0, along * edge * uIntensity + (dither - 0.5) / 255.0));
   }
 `;
 
@@ -73,6 +99,8 @@ const beamFragmentShader = `
 export function Lighthouse({ night: isNight }: LighthouseProps) {
   const beamRef = useRef<THREE.Group>(null);
 
+  const stone = useMemo(wallMaterial, []);
+  useEffect(() => () => stone.dispose(), [stone]);
   const walls = useMemo(() => createWallGeometry(0.8, WALL_TOP - WALL_BASE), []);
   const coping = useMemo(() => createWallGeometry(0.8, 0.5), []);
 
@@ -86,7 +114,7 @@ export function Lighthouse({ night: isNight }: LighthouseProps) {
   const beamMaterial = useMemo(() => new THREE.ShaderMaterial({
     uniforms: {
       uColor: { value: new THREE.Color('#fff4d6') },
-      uIntensity: { value: 0.35 },
+      uIntensity: { value: 0.21 },
     },
     vertexShader: beamVertexShader,
     fragmentShader: beamFragmentShader,
@@ -109,10 +137,8 @@ export function Lighthouse({ night: isNight }: LighthouseProps) {
   return (
     <group position={[FORT_POSITION.x, 0, FORT_POSITION.z]}>
       {/* Fortress walls in pale limestone */}
-      <mesh geometry={walls} position={[0, WALL_BASE, 0]}>
-        <meshStandardMaterial color="#d8cdb0" roughness={0.9} />
-      </mesh>
-      <mesh geometry={coping} position={[0, WALL_TOP, 0]}>
+      <mesh castShadow receiveShadow geometry={walls} position={[0, WALL_BASE, 0]} material={stone} />
+      <mesh castShadow receiveShadow geometry={coping} position={[0, WALL_TOP, 0]}>
         <meshStandardMaterial color="#b8ab8c" roughness={0.9} />
       </mesh>
 
@@ -243,7 +269,7 @@ export function Lighthouse({ night: isNight }: LighthouseProps) {
       {/* Rotating optic: two opposite beams sweeping the sea at night */}
       {isNight && (
         <>
-          <pointLight position={[towerX, LANTERN_Y, towerZ]} color="#ffe2a0" intensity={12} distance={90} decay={1} />
+          <pointLight position={[towerX, LANTERN_Y, towerZ]} color="#ffe2a0" intensity={24} distance={90} decay={1} />
           <group ref={beamRef} position={[towerX, LANTERN_Y, towerZ]}>
             {[0, Math.PI].map((angle, i) => (
               <group key={angle} rotation={[0, angle, -0.025]}>
