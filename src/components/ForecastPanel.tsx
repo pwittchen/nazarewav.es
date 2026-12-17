@@ -1,16 +1,19 @@
 import { useState, useEffect } from 'react';
 import { weatherLabel } from '../utils/sky';
-import type { WaveConfig } from '../config/waveConfig';
 import {
   fetchForecastData,
-  applyForecastToConfig,
   findNearestForecast,
   type ForecastEntry,
 } from '../utils/forecast';
+import { compass, forecastTimeLabel, type Scenario } from './ScenarioBadge';
 
 interface ForecastPanelProps {
-  config: WaveConfig;
-  onChange: (config: WaveConfig) => void;
+  /** What the scene shows, to mark the hour that is in it */
+  scenario: Scenario;
+  /** Biggest set wave at the lighthouse for the conditions in the scene */
+  bigMamaHeight: number | null;
+  /** Applies a forecast hour to the scene; `live` for "now" (the sky then follows the clock) */
+  onApply: (entry: ForecastEntry, live: boolean) => void;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
 }
@@ -22,13 +25,7 @@ interface ForecastData {
   error: string | null;
 }
 
-function degreesToCompass(degrees: number): string {
-  const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-  const index = Math.round(((degrees % 360) + 360) % 360 / 45) % 8;
-  return directions[index];
-}
-
-export function ForecastPanel({ config, onChange, isOpen: controlledIsOpen, onOpenChange }: ForecastPanelProps) {
+export function ForecastPanel({ scenario, bigMamaHeight, onApply, isOpen: controlledIsOpen, onOpenChange }: ForecastPanelProps) {
   const [internalIsOpen, setInternalIsOpen] = useState(false);
 
   const isOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalIsOpen;
@@ -97,14 +94,12 @@ export function ForecastPanel({ config, onChange, isOpen: controlledIsOpen, onOp
   }, [isOpen]);
 
   // A picked forecast hour also sets the sky to that hour; "now" goes back to live time
-  const applyForecast = (entry: ForecastEntry, live = false) => {
-    onChange({
-      ...applyForecastToConfig(config, entry),
-      ...(live ? { liveSky: true } : { liveSky: false, timeOfDay: entry.hour }),
-    });
-  };
+  const applyForecast = (entry: ForecastEntry, live = false) => onApply(entry, live);
 
   const selectedEntry = forecast.entries[selectedIndex];
+  // The hour whose conditions are in the scene (entries are refetched here, so matched by time)
+  const sceneTime = scenario.kind !== 'custom' ? scenario.entry?.datetime : undefined;
+  const inScene = (entry: ForecastEntry) => entry.datetime === sceneTime;
 
   const getWaveClass = (height: number) => {
     if (height < 3) return 'wave-small';
@@ -196,13 +191,17 @@ export function ForecastPanel({ config, onChange, isOpen: controlledIsOpen, onOp
             {groupedByDay[selectedDay]?.map(entry => (
               <button
                 key={entry.index}
-                className={`hour-button ${entry.index === selectedIndex ? 'active' : ''}`}
+                className={`hour-button ${entry.index === selectedIndex ? 'active' : ''} ${inScene(entry) ? 'in-scene' : ''}`}
                 onClick={() => {
                   setSelectedIndex(entry.index);
                   applyForecast(entry);
                 }}
+                title={inScene(entry) ? 'Shown in the 3D scene' : 'Show these conditions in the 3D scene'}
               >
-                <span className="hour-time">{entry.hour.toString().padStart(2, '0')}:00</span>
+                <span className="hour-time">
+                  {inScene(entry) && <span className="in-scene-mark" aria-label="in scene">▶ </span>}
+                  {entry.hour.toString().padStart(2, '0')}:00
+                </span>
                 <span className={`hour-wave ${getWaveClass(entry.waveHeight)}`}>
                   {entry.waveHeight}m
                 </span>
@@ -212,6 +211,28 @@ export function ForecastPanel({ config, onChange, isOpen: controlledIsOpen, onOp
 
           {selectedEntry && (
             <div className="forecast-details">
+              <div className={`scene-status ${inScene(selectedEntry) ? 'applied' : ''}`}>
+                {inScene(selectedEntry) ? (
+                  <>
+                    <span>▶ {forecastTimeLabel(selectedEntry)} is shown in the 3D scene</span>
+                    {bigMamaHeight !== null && (
+                      <span className="scene-status-bigmama">
+                        Biggest set wave at the lighthouse ≈ {Math.round(bigMamaHeight)} m
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <span>
+                      Not in the scene
+                      {scenario.kind === 'custom' ? ' (custom settings are)' : ''}
+                    </span>
+                    <button className="scene-status-apply" onClick={() => applyForecast(selectedEntry)}>
+                      Show in scene
+                    </button>
+                  </>
+                )}
+              </div>
               <div className="detail-grid">
                 <div className="detail-item">
                   <span className="detail-label">Wave Height</span>
@@ -223,7 +244,7 @@ export function ForecastPanel({ config, onChange, isOpen: controlledIsOpen, onOp
                 </div>
                 <div className="detail-item">
                   <span className="detail-label">Wave Dir</span>
-                  <span className="detail-value">{selectedEntry.waveDirection}° ({degreesToCompass(selectedEntry.waveDirection)})</span>
+                  <span className="detail-value">{selectedEntry.waveDirection}° ({compass(selectedEntry.waveDirection)})</span>
                 </div>
                 <div className="detail-item">
                   <span className="detail-label">Wind</span>
@@ -231,7 +252,7 @@ export function ForecastPanel({ config, onChange, isOpen: controlledIsOpen, onOp
                 </div>
                 <div className="detail-item">
                   <span className="detail-label">Wind Dir</span>
-                  <span className="detail-value">{selectedEntry.windDirection}° ({degreesToCompass(selectedEntry.windDirection)})</span>
+                  <span className="detail-value">{selectedEntry.windDirection}° ({compass(selectedEntry.windDirection)})</span>
                 </div>
                 <div className="detail-item">
                   <span className="detail-label">Sky</span>

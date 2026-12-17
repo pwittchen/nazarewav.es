@@ -109,6 +109,81 @@ body {
   font-weight: 400;
 }
 
+/* Scenario badge: which conditions the scene is showing */
+.scenario-badge {
+  position: absolute;
+  top: 52px;
+  left: 24px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: calc(100vw - 96px);
+  padding: 5px 6px 5px 10px;
+  background: color-mix(in srgb, var(--card) 85%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--foreground);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(6px);
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.scenario-badge.pulse {
+  border-color: var(--accent-blue);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-blue) 35%, transparent);
+}
+
+.scenario-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+}
+
+.scenario-live .scenario-dot { background: #22c55e; }
+.scenario-forecast .scenario-dot { background: var(--accent-blue); }
+.scenario-custom .scenario-dot { background: #eab308; }
+
+.scenario-kind {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.6875rem;
+}
+
+.scenario-when,
+.scenario-swell {
+  font-weight: 500;
+}
+
+.scenario-swell,
+.scenario-bigmama {
+  color: var(--muted-foreground);
+}
+
+.scenario-bigmama {
+  font-weight: 600;
+}
+
+.scenario-now {
+  padding: 3px 10px;
+  background: var(--accent-blue);
+  border: none;
+  border-radius: 999px;
+  color: white;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.scenario-now:hover {
+  filter: brightness(1.1);
+}
+
 /* Main content */
 .app-main {
   flex: 1;
@@ -201,6 +276,7 @@ body {
 
 .preset-buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -739,6 +815,52 @@ input[type="range"]::-webkit-slider-runnable-track {
   border-color: var(--accent-blue);
 }
 
+.hour-button.in-scene {
+  box-shadow: inset 0 0 0 1px var(--accent-blue);
+}
+
+.in-scene-mark {
+  color: var(--accent-blue);
+  font-size: 0.5625rem;
+}
+
+/* Whether the selected hour is what the scene shows */
+.scene-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 10px;
+  margin-bottom: 4px;
+  border: 1px dashed var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.scene-status.applied {
+  border: 1px solid var(--accent-blue);
+  background: var(--accent-blue-muted);
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.scene-status-bigmama {
+  font-weight: 600;
+}
+
+.scene-status-apply {
+  padding: 4px 10px;
+  background: var(--accent-blue);
+  border: none;
+  border-radius: calc(var(--radius) - 2px);
+  color: white;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .hour-time {
   font-size: 0.6875rem;
   font-weight: 500;
@@ -884,6 +1006,16 @@ input[type="range"]::-webkit-slider-runnable-track {
   }
 
   .app-header .subtitle {
+    display: none;
+  }
+
+  .scenario-badge {
+    top: 44px;
+    left: 12px;
+    max-width: calc(100vw - 24px);
+  }
+
+  .scenario-swell {
     display: none;
   }
 

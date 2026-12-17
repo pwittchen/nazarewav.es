@@ -11,6 +11,8 @@ interface ControlPanelProps {
   onChange: (config: WaveConfig) => void;
   /** Asks the scene to fly to the viewpoint that suits a preset */
   onViewChange?: (view: CameraView) => void;
+  /** Tells which preset was picked (the scene then shows its conditions) */
+  onPreset?: (preset: keyof typeof wavePresets) => void;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
 }
@@ -141,7 +143,7 @@ function EmbedSnippet() {
 
 type SectionKey = 'waves' | 'wind' | 'canyon' | 'sky' | 'visual' | 'embed';
 
-export function ControlPanel({ config, sky, onChange, onViewChange, isOpen: controlledIsOpen, onOpenChange }: ControlPanelProps) {
+export function ControlPanel({ config, sky, onChange, onViewChange, onPreset, isOpen: controlledIsOpen, onOpenChange }: ControlPanelProps) {
   const [internalIsOpen, setInternalIsOpen] = useState(false);
 
   const isOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalIsOpen;
@@ -185,6 +187,7 @@ export function ControlPanel({ config, sky, onChange, onViewChange, isOpen: cont
       cloudCover: config.cloudCover,
       liveSky: config.liveSky,
     });
+    onPreset?.(presetName);
     onViewChange?.(presetViews[presetName]);
   };
 
@@ -227,6 +230,7 @@ export function ControlPanel({ config, sky, onChange, onViewChange, isOpen: cont
           <button onClick={() => applyPreset('moderate')}>Moderate</button>
           <button onClick={() => applyPreset('big')}>Big</button>
           <button onClick={() => applyPreset('extreme')}>Extreme</button>
+          <button onClick={() => applyPreset('bigMama')} title="The ~30 m giant that breaks in front of the lighthouse">Big Mama</button>
         </div>
       </div>
 

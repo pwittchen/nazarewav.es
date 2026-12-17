@@ -48,6 +48,15 @@ export interface WaveField {
   dirZ: number;
 }
 
+/** A cell of the solved field and what decides how high the swell can break there */
+export interface BreakSpot {
+  x: number;
+  z: number;
+  depth: number;
+  gain: number;     // Local / offshore height, with the reflection's interference (crossedSwell)
+  crossing: number;
+}
+
 export const GRAVITY = 9.81;
 const MIN_DEPTH = 0.5;
 const SPREAD = [-12, -6, 0, 6, 12]; // Degrees: real swell is not a single direction
@@ -565,19 +574,87 @@ export function setEnvelope(theta: number) {
 /** Where the outer peak breaks on big days, on the northern rim of the canyon */
 export const PEAK = { x: -150, z: -450 };
 
+/** Biggest set of the cycle relative to Hs (~1.5, the Rayleigh maximum of 96 waves) */
+export const MAX_SET = Math.max(...SET_PEAKS);
+
 /**
- * omega * t to start a newly solved field at: the set clock is anchored so that the peak
+ * omega * t to start a newly solved field at: the set clock is anchored so that `anchor`
  * is in the middle of a set (the first of the cycle) with the biggest set of the cycle
  * next. Sets then follow the statistics above; only the moment we start watching is chosen.
  */
-export function swellClockStart(field: WaveField) {
+export function swellClockStart(field: WaveField, anchor: { x: number; z: number } = PEAK) {
   const { grid } = field;
-  const i = Math.round((PEAK.x - grid.minX) / grid.cell);
-  const j = Math.round((PEAK.z - grid.minZ) / grid.cell);
+  const i = Math.min(grid.nx - 1, Math.max(0, Math.round((anchor.x - grid.minX) / grid.cell)));
+  const j = Math.min(grid.nz - 1, Math.max(0, Math.round((anchor.z - grid.minZ) / grid.cell)));
   const n = j * grid.nx + i;
   const { shift } = crossedSwell(1, field.crossRe[n], field.crossIm[n], { gain: 0, shift: 0, crossing: 0 });
-  const phase = field.k0 * (field.dirX * PEAK.x + field.dirZ * PEAK.z) + field.phase[n] + shift;
+  const phase = field.k0 * (field.dirX * anchor.x + field.dirZ * anchor.z) + field.phase[n] + shift;
   return ((phase % SET_WRAP) + SET_WRAP) % SET_WRAP;
+}
+
+/**
+ * Where the "Big Mama" breaks: the tallest breaker within reach of the lighthouse. Nothing is
+ * placed by hand; on north-westerly swells refraction over the canyon's northern rim and the
+ * wave reflected off it (crossing seas raise the depth limit) focus the biggest sets ~400 m
+ * straight out from the fort, where 20-25 m of water lets them break at 25-30 m.
+ * The bigger the sea (`hs`, offshore significant height), the deeper the spot. A few
+ * thousand cells, so cheap next to the solve.
+ */
+export const BIG_MAMA_SEARCH = { x: -335, z: 145, radius: 700 }; // Around the fort (terrain.ts FORT_POSITION)
+/** Metres: anything smaller is no Big Mama */
+export const BIG_MAMA_MIN = 12;
+
+export function bigMamaSpot(field: WaveField, hs: number, focus = 1): BreakSpot | null {
+  const { grid } = field;
+  const { x: cx, z: cz, radius } = BIG_MAMA_SEARCH;
+  const out: CrossedSwell = { gain: 0, shift: 0, crossing: 0 };
+  let best: BreakSpot | null = null;
+  let bestHeight = BIG_MAMA_MIN;
+  const i0 = Math.max(0, Math.floor((cx - radius - grid.minX) / grid.cell));
+  const i1 = Math.min(grid.nx - 1, Math.ceil((cx + radius - grid.minX) / grid.cell));
+  const j0 = Math.max(0, Math.floor((cz - radius - grid.minZ) / grid.cell));
+  const j1 = Math.min(grid.nz - 1, Math.ceil((cz + radius - grid.minZ) / grid.cell));
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const x = grid.minX + i * grid.cell;
+      const z = grid.minZ + j * grid.cell;
+      if (Math.hypot(x - cx, z - cz) > radius) continue;
+      const n = j * grid.nx + i;
+      const depth = -grid.heights[n];
+      if (depth <= 0) continue;
+      crossedSwell(field.gain[n], field.crossRe[n], field.crossIm[n], out);
+      const spot = { x, z, depth, gain: out.gain, crossing: out.crossing };
+      const height = biggestWave(hs, spot, focus);
+      // Only where it actually breaks: deeper, the swell just rolls through
+      if (height > bestHeight && breakingRatio(hs, spot, focus) >= 1) {
+        bestHeight = height;
+        best = spot;
+      }
+    }
+  }
+  return best;
+}
+
+/** Biggest set wave unlimited by depth over the depth limit at a spot: >= 1 where it breaks */
+function breakingRatio(hs: number, spot: Omit<BreakSpot, 'x' | 'z'>, focus = 1) {
+  return (hs * Math.max(0, 1 + (spot.gain - 1) * focus) * MAX_SET) / breakerLimit(spot.depth, spot.crossing);
+}
+
+function breakerLimit(depth: number, crossing: number) {
+  return BREAKER_RATIO * (1 + CROSSING_BREAKER * crossing) * Math.max(depth, 0);
+}
+
+/**
+ * Crest-to-trough height of the biggest set wave of the cycle at a spot, as swellSurface()
+ * draws it (the same soft cap at the depth limit), for an offshore significant height `hs`.
+ * The side bands of spreadSwell() can add or take ~10% on a given wave.
+ */
+export function biggestWave(hs: number, spot: Omit<BreakSpot, 'x' | 'z'>, focus = 1) {
+  const unlimited = hs * Math.max(0, 1 + (spot.gain - 1) * focus) * MAX_SET;
+  const limit = breakerLimit(spot.depth, spot.crossing);
+  if (limit <= 0) return 0;
+  const ratio = unlimited / limit;
+  return unlimited / Math.pow(1 + ratio ** 4, 0.25);
 }
 
 /**

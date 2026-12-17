@@ -22,9 +22,13 @@ This is a 3D wave simulator built with React Three Fiber (R3F), simulating the N
 
 - **`src/utils/waveField.ts`** - Swell propagation over the real seabed after Hope et al. 2026 (`docs/egusphere-2026-2778.pdf`), pure TS with no Three.js: ray tracing (energy, refraction, focusing, canyon shadow), reflection at the canyon rim (rays split at the 50 m contour by `trenchReflection()`, Kirby & Dalrymple's trench coefficient), an eikonal solve (incident phase, so crests bend) and shoaling, for one direction and period. Reflected rays carry their own phase into `crossRe/crossIm`, the coherent reflected/incident ratio, which `crossedSwell()` folds into one wave of local gain and phase (the interference beams); `swellSurface()` takes its `crossing` to raise the breaker index where seas cross. Also `swellHeight()`/`swellSurface()`, the surface formula, and the set envelope (`setEnvelope()`, Rayleigh-distributed set peaks scaled so the sea state has exactly the configured Hs; `swellClockStart()` anchors the clock mid-set at `PEAK` when a field is solved). Wavelength and speed follow from the period by the dispersion relation; there is no hand-placed canyon amplification.
 
-- **`src/components/useWaveField.ts`** - Re-solves the field (~250 ms) when direction or period change, debounced.
+  `bigMamaSpot()` finds the "Big Mama", the tallest breaker within 700 m of the lighthouse for a given Hs (nothing hand-placed: the canyon rim's focusing and reflection put it ~300-500 m out from the fort on NW swells), and `biggestWave()` gives the crest-to-trough height of the biggest set wave at a spot with the same soft depth cap as `swellSurface()`. `swellClockStart(field, anchor)` times the sets on an anchor point (`PEAK` by default).
 
-- **`src/components/WaveMesh.tsx`** - 300x300 m CPU-animated mesh at the world origin, on the surf zone. Samples the field per vertex, adds the secondary swell, wind chop and foam.
+- **`src/components/useWaveField.ts`** - Re-solves the field (~250 ms) when direction or period change, debounced. Called by App, which shares the field with the scene and the Big Mama readout.
+
+- **`src/components/WaveMesh.tsx`** - Holds the swell clock and mounts FarOcean, Surfers and Soundscape. The sets are anchored on `PEAK`, or on Big Mama days (`isBigMamaDay()`: Hs ≥ 8 m, ≥ 15 s) on the Big Mama spot, so the biggest set of the cycle arrives there within ~3-4 min of a new field.
+
+- **`src/components/ScenarioBadge.tsx`** - Always-visible chip under the header saying what the scene shows (`Scenario`: live / a picked forecast hour / custom settings or preset), the swell, the Big Mama height, and "Back to now". App switches the scenario to custom when the swell or wind is changed in the ControlPanel.
 
 - **`src/components/Surfers.tsx`** - Surfers (`surfers` toggle in Display), true to scale, rendered by WaveMesh. Each waits in a lineup found where set waves start breaking, catches a set wave as its face arrives, rides locked to the face just ahead of the crest (`sampleSwell()` phase gradient) while trimming along it, then paddles back. On tow-in days (≥ 6 m) each has a jet ski that circles with them, follows on the shoulder and returns them on its sled. Their surface height repeats WaveMesh's formula (swell, secondary, chop), so keep them in sync.
 
@@ -54,7 +58,7 @@ This is a 3D wave simulator built with React Three Fiber (R3F), simulating the N
 
 - **`src/components/Lighthouse.tsx`** - Forte de São Miguel Arcanjo (surveyed outline) with the red Farol tower; rotating beam and spotlights at night.
 
-- **`src/components/CameraRig.tsx`** - Flies the camera to a viewpoint from `cameraViews` (`shore`, `peak`) when a preset asks for it (`presetViews` in waveConfig).
+- **`src/components/CameraRig.tsx`** - Flies the camera to a viewpoint from `cameraViews` (`shore`, `peak`, `lighthouse`) when a preset asks for it (`presetViews` in waveConfig) or a forecast hour suits another view (`viewForConditions()`).
 
 - **`src/components/DroneCamera.tsx`** - Cinematic drone flight (`droneFlight` toggle in Display): a slow orbit over the bay between the canyon peak and the fort, with drifting radius and altitude, terrain clearance over the cliffs and a gimbal panning between peak, fort and beach. Disables the orbit controls while flying and hands the camera back without a jump.
 
@@ -68,7 +72,7 @@ This is a 3D wave simulator built with React Three Fiber (R3F), simulating the N
 
 - **`src/components/ControlPanel.tsx`** - UI panel with sliders and toggles for real-time parameter adjustment.
 
-- **`src/components/ForecastPanel.tsx`** - UI panel displaying live Nazaré wave forecast. Shows forecast data grouped by day/hour, allows selecting specific forecast times, and applies forecast values to the wave config.
+- **`src/components/ForecastPanel.tsx`** - UI panel displaying live Nazaré wave forecast. Shows forecast data grouped by day/hour and marks the hour shown in the scene (▶). Picking an hour calls App's `onApply`, which applies it to the config, sets the scenario, flies the camera if needed and on mobile closes the panel.
 
 - **`src/utils/forecast.ts`** - Utilities for fetching and parsing wave/wind forecast data from Windguru (via CORS proxies). Contains:
   - `fetchForecastData()` - Fetches wave and wind data, falls back to generated sample data if unavailable
@@ -81,12 +85,13 @@ This is a 3D wave simulator built with React Three Fiber (R3F), simulating the N
 ```
 App (holds WaveConfig state)
 ├── Scene
-│   └── WaveMesh (solves the wave field, animates geometry)
-├── ForecastPanel (fetches live data, applies to config)
+│   └── WaveMesh (swell clock; FarOcean, Surfers, Soundscape)
+├── ScenarioBadge (what the scene shows: live / forecast / custom)
+├── ForecastPanel (fetches live data, asks App to apply an hour)
 └── ControlPanel (reads/writes config via onChange)
 ```
 
-On startup, App fetches forecast data and applies the nearest forecast entry to the wave config. App computes `SkyState` from `timeOfDay`/`cloudCover` (ticking with the current Nazaré time while `liveSky` is on) and passes it to Scene. The `WaveConfig` object flows down from App. Both ForecastPanel and ControlPanel can update the config via onChange. WaveMesh reads config values each frame in its `useFrame` loop.
+App solves the wave field (useWaveField) and finds the Big Mama spot for the current sea. On startup, App fetches forecast data and applies the nearest forecast entry to the wave config. App computes `SkyState` from `timeOfDay`/`cloudCover` (ticking with the current Nazaré time while `liveSky` is on) and passes it to Scene. The `WaveConfig` object flows down from App. Both ForecastPanel and ControlPanel can update the config via onChange. WaveMesh reads config values each frame in its `useFrame` loop.
 
 ## Deployment
 

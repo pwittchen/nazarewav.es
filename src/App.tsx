@@ -1,14 +1,18 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Scene } from './components/Scene';
 import { ControlPanel } from './components/ControlPanel';
 import { ForecastPanel } from './components/ForecastPanel';
-import { defaultWaveConfig } from './config/waveConfig';
+import { ScenarioBadge, SCENARIO_FIELDS, type Scenario } from './components/ScenarioBadge';
+import { useWaveField } from './components/useWaveField';
+import { defaultWaveConfig, viewForConditions, wavePresets } from './config/waveConfig';
 import type { WaveConfig, CameraView } from './config/waveConfig';
 import {
   fetchForecastData,
   findNearestForecast,
   applyForecastToConfig,
+  type ForecastEntry,
 } from './utils/forecast';
+import { bigMamaSpot, biggestWave } from './utils/waveField';
 import { computeSky, nazareLocalHour } from './utils/sky';
 import './App.css';
 
@@ -28,6 +32,16 @@ function App() {
   const [config, setConfig] = useState<WaveConfig>(defaultWaveConfig);
   // A new object each time, so that picking the same view again still flies back to it
   const [view, setView] = useState<{ name: CameraView }>({ name: 'shore' });
+  const [scenario, setScenario] = useState<Scenario>({ kind: 'live' });
+  const [forecastEntries, setForecastEntries] = useState<ForecastEntry[]>([]);
+
+  // The swell solved over the seabed, shared by the scene and the Big Mama readout
+  const field = useWaveField(config.waveDirection, config.wavePeriod);
+  const bigMama = useMemo(
+    () => bigMamaSpot(field, config.waveHeight, config.canyonAmplification),
+    [field, config.waveHeight, config.canyonAmplification]
+  );
+  const bigMamaHeight = bigMama ? biggestWave(config.waveHeight, bigMama, config.canyonAmplification) : null;
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 640);
   // On mobile and in embeds the panels start closed and only one can be open at a time
   const panelsControlled = isMobile || isEmbedded;
@@ -63,12 +77,61 @@ function App() {
   // On startup, fetch forecast and apply the nearest entry to current time
   useEffect(() => {
     fetchForecastData().then(result => {
+      setForecastEntries(result.entries);
       const nearest = findNearestForecast(result.entries);
       if (nearest) {
         setConfig(current => applyForecastToConfig(current, nearest));
+        setScenario({ kind: 'live', entry: nearest });
       }
     });
   }, []);
+
+  // Fly to the viewpoint that suits the new conditions, unless the camera was sent there already
+  const lastView = useRef<CameraView>('shore');
+  const requestView = (name: CameraView, force = false) => {
+    if (!force && name === lastView.current) return;
+    lastView.current = name;
+    setView({ name });
+  };
+
+  // A forecast hour picked in the panel (or "now"): applied to the scene, sky included
+  const applyForecast = (entry: ForecastEntry, live: boolean) => {
+    const next = {
+      ...applyForecastToConfig(config, entry),
+      ...(live ? { liveSky: true, timeOfDay: nazareLocalHour() } : { liveSky: false, timeOfDay: entry.hour }),
+    };
+    setConfig(next);
+    setScenario(live ? { kind: 'live', entry } : { kind: 'forecast', entry });
+    requestView(viewForConditions(next));
+    // On a phone the panel covers the scene: close it so the change is seen
+    if (isMobile) setForecastPanelOpen(false);
+  };
+
+  const backToNow = () => {
+    const nearest = findNearestForecast(forecastEntries);
+    if (nearest) {
+      applyForecast(nearest, true);
+    } else {
+      setConfig(current => ({ ...current, liveSky: true }));
+      setScenario({ kind: 'live' });
+    }
+  };
+
+  // Changes made in the control panel: touching the swell or wind makes the scene custom
+  const handleControlChange = (next: WaveConfig) => {
+    if (SCENARIO_FIELDS.some(key => next[key] !== config[key]) && scenario.kind !== 'custom') {
+      setScenario({ kind: 'custom' });
+    }
+    setConfig(next);
+  };
+
+  const presetNames: Record<keyof typeof wavePresets, string> = {
+    calm: 'Calm',
+    moderate: 'Moderate',
+    big: 'Big',
+    extreme: 'Extreme',
+    bigMama: 'Big Mama',
+  };
 
   const handleControlPanelOpenChange = (open: boolean) => {
     setControlPanelOpen(open);
@@ -88,18 +151,26 @@ function App() {
       </header>
 
       <main className="app-main">
-        <Scene config={config} sky={sky} view={view} />
-        <ForecastPanel
+        <Scene config={config} sky={sky} view={view} field={field} bigMama={bigMama} />
+        <ScenarioBadge
+          scenario={scenario}
           config={config}
-          onChange={setConfig}
+          bigMamaHeight={bigMamaHeight}
+          onBackToNow={backToNow}
+        />
+        <ForecastPanel
+          scenario={scenario}
+          bigMamaHeight={bigMamaHeight}
+          onApply={applyForecast}
           {...(panelsControlled ? { isOpen: forecastPanelOpen, onOpenChange: handleForecastPanelOpenChange } : {})}
         />
         {!(isMobile && forecastPanelOpen) && (
           <ControlPanel
             config={config}
             sky={sky}
-            onChange={setConfig}
-            onViewChange={(name) => setView({ name })}
+            onChange={handleControlChange}
+            onViewChange={(name) => requestView(name, true)}
+            onPreset={(name) => setScenario({ kind: 'custom', preset: presetNames[name] })}
             {...(panelsControlled ? { isOpen: controlPanelOpen, onOpenChange: handleControlPanelOpenChange } : {})}
           />
         )}

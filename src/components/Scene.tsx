@@ -7,14 +7,17 @@ import { CameraRig } from './CameraRig';
 import { DroneCamera } from './DroneCamera';
 import { cameraViews, type WaveConfig, type CameraView } from '../config/waveConfig';
 import { MOON_DIRECTION, type SkyState } from '../utils/sky';
+import type { BreakSpot, WaveField } from '../utils/waveField';
 
 interface SceneProps {
   config: WaveConfig;
   sky: SkyState;
   view: { name: CameraView };
+  field: WaveField;
+  bigMama: BreakSpot | null;
 }
 
-export function Scene({ config, sky, view }: SceneProps) {
+export function Scene({ config, sky, view, field, bigMama }: SceneProps) {
   const sunPosition = sky.sunDirection.clone().multiplyScalar(3000);
 
   return (
@@ -43,7 +46,7 @@ export function Scene({ config, sky, view }: SceneProps) {
       <directionalLight position={MOON_DIRECTION} intensity={sky.moonIntensity} color="#9db0d8" />
 
       {/* Wave mesh */}
-      <WaveMesh config={config} sky={sky} />
+      <WaveMesh config={config} sky={sky} field={field} bigMama={bigMama} />
 
       {/* Praia do Norte, Sítio cliffs, fort and lighthouse */}
       {config.showCoast && <Coast config={config} night={sky.isNight} />}

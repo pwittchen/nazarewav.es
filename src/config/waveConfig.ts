@@ -111,6 +111,9 @@ export const defaultWaveConfig: WaveConfig = {
 export const cameraViews = {
   shore: { position: [240, 40, -85], target: [-80, 2, 10] },
   peak: { position: [-530, 53, -88], target: [-110, 0, -315] },
+  // From the Sítio ridge behind the fort, over the red Farol tower, at the Big Mama
+  // (waveField.ts bigMamaSpot(), 300-500 m out from the fort): the angle of the famous photos
+  lighthouse: { position: [-250, 92, 420], target: [-420, 10, -200] },
 } as const satisfies Record<string, { position: readonly number[]; target: readonly number[] }>;
 export type CameraView = keyof typeof cameraViews;
 
@@ -120,7 +123,19 @@ export const presetViews: Record<keyof typeof wavePresets, CameraView> = {
   moderate: 'shore',
   big: 'peak',
   extreme: 'peak',
+  bigMama: 'lighthouse',
 };
+
+/** Big enough for the Big Mama in front of the lighthouse to show (offshore Hs and period) */
+export function isBigMamaDay(config: Pick<WaveConfig, 'waveHeight' | 'wavePeriod'>) {
+  return config.waveHeight >= 8 && config.wavePeriod >= 15;
+}
+
+/** The viewpoint that suits a sea state (forecast hours fly there like presets do) */
+export function viewForConditions(config: Pick<WaveConfig, 'waveHeight' | 'wavePeriod'>): CameraView {
+  if (isBigMamaDay(config)) return 'lighthouse';
+  return config.waveHeight >= 6 ? 'peak' : 'shore';
+}
 
 // Preset configurations for different conditions
 export const wavePresets = {
@@ -153,6 +168,19 @@ export const wavePresets = {
     windSpeed: 5,
     windChopIntensity: 0.2,
     foamIntensity: 0.9,
+  },
+  // "Big Mama", the giant that breaks in front of the lighthouse: a big, long-period NW swell
+  // that the canyon rim and its reflection focus ~350 m out from the fort into ~28 m faces
+  bigMama: {
+    ...defaultWaveConfig,
+    waveHeight: 12,
+    wavePeriod: 18,
+    waveDirection: 315,
+    secondaryWaveHeight: 1.5,
+    windSpeed: 4,
+    windDirection: 80,
+    windChopIntensity: 0.15,
+    foamIntensity: 1,
   },
 } as const;
 
